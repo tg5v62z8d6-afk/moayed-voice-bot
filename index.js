@@ -1,5 +1,15 @@
-const { Client, GatewayIntentBits } = require('discord.js');
-const { joinVoiceChannel } = require('@discordjs/voice');
+
+const {
+  Client,
+  GatewayIntentBits
+} = require('discord.js');
+
+const {
+  joinVoiceChannel,
+  getVoiceConnection,
+  entersState,
+  VoiceConnectionStatus
+} = require('@discordjs/voice');
 
 const client = new Client({
   intents: [
@@ -11,27 +21,66 @@ const client = new Client({
 });
 
 client.once('ready', () => {
-  console.log(`Logged in as ${client.user.tag}`);
+  console.log(`Bot Online: ${client.user.tag}`);
 });
 
-client.on('messageCreate', (message) => {
-  if (message.author.bot) return;
-
-  if (message.content === '!ping') {
-    message.reply('Pong!');
-  }
+client.on('messageCreate', async (message) => {
+  if (message.author.bot || !message.guild) return;
 
   if (message.content === '!join') {
-    const channel = message.member?.voice?.channel;
-    if (!channel) return message.reply('ادخل روم صوتي أولاً.');
+    const channel = message.member.voice.channel;
 
-    joinVoiceChannel({
+    if (!channel) {
+      return message.reply('ادخل الروم الصوتي أولاً!');
+    }
+
+    const oldConnection = getVoiceConnection(message.guild.id);
+
+    if (
+      oldConnection &&
+      oldConnection.joinConfig.channelId === channel.id
+    ) {
+      return message.reply('أنا موجود بالروم بالفعل ❤️');
+    }
+
+    if (oldConnection) {
+      oldConnection.destroy();
+    }
+
+    const connection = joinVoiceChannel({
       channelId: channel.id,
-      guildId: channel.guild.id,
-      adapterCreator: channel.guild.voiceAdapterCreator
+      guildId: message.guild.id,
+      adapterCreator: message.guild.voiceAdapterCreator,
+      selfDeaf: true,
+      selfMute: true
     });
 
-    message.reply(`دخلت الروم: ${channel.name}`);
+    try {
+      await entersState(
+        connection,
+        VoiceConnectionStatus.Ready,
+        30000
+      );
+
+      message.reply('دخلت الروم الصوتي وببقى فيه ❤️');
+      console.log('Voice connected!');
+
+    } catch (error) {
+      connection.destroy();
+      message.reply('ما قدرت أدخل الروم، تأكد من صلاحياتي.');
+      console.error(error);
+    }
+  }
+
+  if (message.content === '!leave') {
+    const connection = getVoiceConnection(message.guild.id);
+
+    if (!connection) {
+      return message.reply('أنا مو داخل أي روم.');
+    }
+
+    connection.destroy();
+    message.reply('طلعت من الروم.');
   }
 });
 
